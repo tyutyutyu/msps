@@ -19,10 +19,10 @@ test = [
   "tox==4.67.17",
   "pytest-cov==7.1.0",
   "mypy==2.4.1",
-  "pylint==4.1.4",
+  "pylint==4.1.5",
 ]
 typing = ["mypy==2.4.1"]
-lint = ["pylint==4.1.4"]
+lint = ["pylint==4.1.5"]
 dev = [
   "black==26.10.1",
   "pytest-sugar==1.1.1",
