@@ -18,10 +18,10 @@ test = [
   "coverage==7.17.5",
   "tox==4.67.17",
   "pytest-cov==7.1.0",
-  "mypy==1.20.2",
+  "mypy==2.4.1",
   "pylint==3.3.9",
 ]
-typing = ["mypy==1.20.2"]
+typing = ["mypy==2.4.1"]
 lint = ["pylint==3.3.9"]
 dev = [
   "black==26.10.1",
