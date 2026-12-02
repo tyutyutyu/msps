@@ -56,9 +56,9 @@ uv version "${VERSION}"
 ok "pyproject.toml updated to $(uv version --short)"
 
 # ─── 2. verify ──────────────────────────────────────────────────────────────
-step "Running task verify"
-confirm "Run task verify now?" || die "Aborted."
-task verify
+step "Running task dev:verify"
+confirm "Run task dev:verify now?" || die "Aborted."
+task dev:verify
 ok "All checks passed"
 
 # ─── 3. commit & push ───────────────────────────────────────────────────────

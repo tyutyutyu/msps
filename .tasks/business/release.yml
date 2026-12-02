@@ -1,0 +1,34 @@
+---
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: "3"
+
+# Release workflow; RELEASE.md describes the full procedure.
+tasks:
+  version-bump:
+    desc: "Bump project version. Usage: task version-bump -- patch|minor|major"
+    silent: true
+    cmds:
+      - uv version --bump {{.CLI_ARGS}}
+      - uv version --short
+
+  test:
+    desc: "Tag and push for TestPyPI. Usage: task release:test VERSION=1.0.3rc1"
+    preconditions:
+      - sh: '[ -n "{{.VERSION}}" ]'
+        msg: "VERSION required, e.g.: task release:test VERSION=1.0.3rc1"
+      - sh: 'echo "{{.VERSION}}" | grep -qE "rc[0-9]+"'
+        msg: "TestPyPI releases require an RC version string (e.g. 1.0.3rc1)"
+    cmds:
+      - git tag v{{.VERSION}}
+      - git push origin v{{.VERSION}}
+
+  prod:
+    desc: "Tag and push for PyPI. Usage: task release:prod VERSION=1.0.3"
+    preconditions:
+      - sh: '[ -n "{{.VERSION}}" ]'
+        msg: "VERSION required, e.g.: task release:prod VERSION=1.0.3"
+      - sh: 'echo "{{.VERSION}}" | grep -qvE "rc[0-9]+"'
+        msg: "Production releases must not have an rc suffix"
+    cmds:
+      - git tag v{{.VERSION}}
+      - git push origin v{{.VERSION}}
