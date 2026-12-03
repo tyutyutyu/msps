@@ -38,4 +38,4 @@ jobs:
       - name: Run verification
         env:
           UV_PYTHON: ${{ matrix.python_version }}
-        run: task verify
+        run: task dev:verify
