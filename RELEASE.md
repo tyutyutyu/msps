@@ -23,7 +23,7 @@ version bumps, lands through a pull request from a short-lived branch
    ```
 2. Verify everything passes:
    ```bash
-   task verify
+   task dev:verify
    ```
 3. Commit the version change, then tag and push:
    ```bash
@@ -45,7 +45,7 @@ version bumps, lands through a pull request from a short-lived branch
    ```
 2. Verify everything passes:
    ```bash
-   task verify
+   task dev:verify
    ```
 3. Commit, merge to `main`, then tag and push:
    ```bash
