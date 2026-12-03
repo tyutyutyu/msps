@@ -14,7 +14,7 @@ dependencies = ["rich==14.3.4", "typer==0.29.3"]
 
 [project.optional-dependencies]
 test = [
-  "pytest==8.4.2",
+  "pytest==9.2.0",
   "coverage==7.18.0",
   "tox==4.67.17",
   "pytest-cov==7.1.0",
