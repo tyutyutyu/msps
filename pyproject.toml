@@ -24,7 +24,7 @@ test = [
 typing = ["mypy==2.4.1"]
 lint = ["pylint==4.1.5"]
 dev = [
-  "black==26.10.1",
+  "black==26.12.0",
   "pytest-sugar==1.1.1",
   "pytest-cov==7.1.0",
   "isort==9.0.2",
