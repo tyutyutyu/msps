@@ -14,6 +14,21 @@ version bumps, lands through a pull request from a short-lived branch
 > `.scripts/start-release.sh <version>` automates the steps below. When started
 > on `main`, it creates a `release/<version>` branch for the version bump.
 
+## Changelog
+
+`CHANGELOG.md` (Keep a Changelog format) is the single source of release notes.
+Every pull request with a user-visible change adds an entry under
+`## [Unreleased]` in the same pull request.
+
+At release time, `.scripts/changelog-release.sh <version>` moves the entries
+under `## [Unreleased]` to a new `## [<version>] - <date>` section and leaves a
+fresh, empty `## [Unreleased]` above it (the date is today in UTC, or
+`CHANGELOG_DATE` when set). It fails and leaves the file unchanged when
+`Unreleased` has no entries or the version section already exists.
+`.scripts/changelog-section.sh <version>` prints the body of a version section;
+the production workflow publishes it as the GitHub Release text. Release
+candidates do not touch `CHANGELOG.md`.
+
 ## Test Release (TestPyPI)
 
 1. Bump version to an RC identifier (e.g. `1.0.3rc1`):
@@ -39,8 +54,10 @@ version bumps, lands through a pull request from a short-lived branch
 
 ## Production Release (PyPI)
 
-1. Bump version to a stable identifier (e.g. `1.0.3`):
+1. Move the `Unreleased` changelog entries to the new version, then bump the
+   version to a stable identifier (e.g. `1.0.3`):
    ```bash
+   .scripts/changelog-release.sh 1.0.3
    task version-bump -- patch   # or minor / major
    ```
 2. Verify everything passes:
@@ -49,14 +66,16 @@ version bumps, lands through a pull request from a short-lived branch
    ```
 3. Commit, merge to `main`, then tag and push:
    ```bash
-   git add pyproject.toml && git commit -m "chore: bump version to 1.0.3"
+   git add CHANGELOG.md pyproject.toml uv.lock && git commit -m "chore: bump version to 1.0.3"
    # open and merge PR to main
    task release:prod VERSION=1.0.3
    ```
 4. The `v1.0.3` tag triggers the **Publish to PyPI** workflow, which:
+   - Extracts the `1.0.3` section of `CHANGELOG.md` to `release-notes.md`
+     (a missing or empty section stops the release before anything is published)
    - Publishes to PyPI via Trusted Publishing
    - Signs artifacts with Sigstore
-   - Creates a GitHub Release with auto-generated notes
+   - Creates a GitHub Release with the changelog section as its notes
 
 ## Tag Format
 
