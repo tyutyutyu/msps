@@ -9,7 +9,7 @@ description = "Maven Settings Profile Switcher"
 authors = [{ name = "István Földházi", email = "istvan.foldhazi@gmail.com" }]
 license = { text = "MIT" }
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 dependencies = ["rich==15.0.0", "typer==0.29.3"]
 
 [project.optional-dependencies]
