@@ -18,7 +18,7 @@ def test_cli_help() -> None:
 
 
 def test_switch_help() -> None:
-    """Verify the switch subcommand responds to --help without touching the filesystem."""
+    """Verify the switch subcommand responds to --help without touching the disk."""
     runner = CliRunner()
     result = runner.invoke(app, ["switch", "--help"])
     assert result.exit_code == 0

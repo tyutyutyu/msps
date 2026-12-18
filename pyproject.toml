@@ -17,16 +17,12 @@ test = [
   "pytest==9.2.0",
   "coverage==7.18.0",
   "pytest-cov==7.1.0",
-  "mypy==2.4.1",
-  "pylint==4.2.0",
 ]
-typing = ["mypy==2.4.1"]
-lint = ["pylint==4.2.0"]
+typing = ["ty==1.5.0"]
+lint = ["ruff==0.17.8"]
 dev = [
-  "black==26.12.0",
   "pytest-sugar==1.1.1",
   "pytest-cov==7.1.0",
-  "isort==9.0.2",
   "deptry==0.25.1",
   "twine==7.0.0",
 ]
@@ -38,32 +34,14 @@ msps = "msps.__main__:main"
 where = ["src"]
 include = ["msps*"]
 
-[tool.mypy]
-packages = "src"
-disable_error_code = "import-untyped"
-namespace_packages = true
-explicit_package_bases = true
-show_error_codes = true
-strict = true
-
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 
-[tool.isort]
-profile = "black"
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "PL", "RUF"]
 
 [tool.deptry]
 optional_dependencies_dev_groups = ["test", "dev", "typing", "lint"]
 
 [tool.deptry.per_rule_ignores]
 DEP003 = ["msps"]
-
-[tool.pylint.messages_control]
-disable = [
-  "C0114",
-  "C0115",
-  "C0116",
-  "R0903",
-  "R1735",
-  "W0622",
-]

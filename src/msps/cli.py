@@ -1,4 +1,4 @@
-from typing import Annotated, Optional
+from typing import Annotated
 
 import typer
 
@@ -8,7 +8,7 @@ app = typer.Typer()
 
 
 @app.command()
-def switch(profile: Annotated[Optional[str], typer.Argument()] = None) -> None:
+def switch(profile: Annotated[str | None, typer.Argument()] = None) -> None:
     Msps().switch_to(profile)
 
 

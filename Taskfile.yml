@@ -19,3 +19,25 @@ tasks:
     silent: true
     cmds:
       - task: release:version-bump
+
+  # Root-level entry points for the development tasks in `.tasks/development.yml`.
+  # CI and RELEASE.md keep calling `dev:verify`.
+  lint:
+    desc: Lint and check formatting with ruff
+    cmds:
+      - task: dev:lint
+
+  type-check:
+    desc: Type-check with ty
+    cmds:
+      - task: dev:type-check
+
+  format:
+    desc: Format and auto-fix with ruff (not part of verify)
+    cmds:
+      - task: dev:format
+
+  verify:
+    desc: Run every check (tests, ty, ruff, deptry, build, package checks)
+    cmds:
+      - task: dev:verify
