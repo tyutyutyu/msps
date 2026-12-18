@@ -41,6 +41,9 @@ jobs:
           echo "pyproject version: ${PYPROJECT_VERSION}"
           [ "${TAG_VERSION}" = "${PYPROJECT_VERSION}" ] || { echo "Version mismatch: tag=${TAG_VERSION} pyproject=${PYPROJECT_VERSION}"; exit 1; }
 
+      - name: Extract release notes
+        run: .scripts/changelog-section.sh "${GITHUB_REF_NAME#v}" > release-notes.md
+
       - name: Build
         run: uv build
 
@@ -63,5 +66,5 @@ jobs:
             "${GITHUB_REF_NAME}" \
             dist/** \
             --repo '${{ github.repository }}' \
-            --generate-notes \
+            --notes-file release-notes.md \
             --title "${VERSION}"

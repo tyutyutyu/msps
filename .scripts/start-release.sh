@@ -50,21 +50,30 @@ if [[ "${CURRENT_BRANCH}" == "main" ]]; then
   ok "On ${CURRENT_BRANCH}"
 fi
 
-# ─── 1. set version ─────────────────────────────────────────────────────────
+# ─── 1. changelog (production only) ─────────────────────────────────────────
+# Runs before the version is set, so a failure leaves pyproject.toml untouched.
+if ! ${IS_RC}; then
+  step "Moving Unreleased changelog entries to ${VERSION}"
+  "$(dirname "${BASH_SOURCE[0]}")/changelog-release.sh" "${VERSION}"
+  ok "CHANGELOG.md updated"
+fi
+
+# ─── 2. set version ─────────────────────────────────────────────────────────
 step "Setting version to ${VERSION}"
 uv version "${VERSION}"
 ok "pyproject.toml updated to $(uv version --short)"
 
-# ─── 2. verify ──────────────────────────────────────────────────────────────
+# ─── 3. verify ──────────────────────────────────────────────────────────────
 step "Running task dev:verify"
 confirm "Run task dev:verify now?" || die "Aborted."
 task dev:verify
 ok "All checks passed"
 
-# ─── 3. commit & push ───────────────────────────────────────────────────────
+# ─── 4. commit & push ───────────────────────────────────────────────────────
 step "Committing version bump"
 git add pyproject.toml uv.lock
-git diff --cached --quiet && die "Nothing to commit — pyproject.toml and uv.lock unchanged."
+${IS_RC} || git add CHANGELOG.md
+git diff --cached --quiet && die "Nothing to commit — version files unchanged."
 git commit -m "chore: bump version to ${VERSION}"
 confirm "Push to origin/${CURRENT_BRANCH}?" || die "Aborted."
 git push -u origin "${CURRENT_BRANCH}"
