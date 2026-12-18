@@ -1,19 +1,17 @@
 import os
+from pathlib import Path
 
 
 class Maven:
     def __init__(self) -> None:
-        self._m2_home = (
-            os.environ["M2_HOME"]
-            if "M2_HOME" in os.environ
-            else os.path.expanduser("~/.m2")
-        )
-        self._maven_settings = f"{self._m2_home}/settings.xml"
+        m2_home = os.environ.get("M2_HOME")
+        self._m2_home = Path(m2_home) if m2_home else Path.home() / ".m2"
+        self._maven_settings = self._m2_home / "settings.xml"
 
     @property
-    def m2_home(self) -> str:
+    def m2_home(self) -> Path:
         return self._m2_home
 
     @property
-    def maven_settings(self) -> str:
+    def maven_settings(self) -> Path:
         return self._maven_settings
