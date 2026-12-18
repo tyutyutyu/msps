@@ -16,11 +16,17 @@ tasks:
 
   type-check:
     cmds:
-      - uv run mypy
+      - uv run ty check
 
   lint:
     cmds:
-      - uv run pylint src/msps
+      - uv run ruff check .
+      - uv run ruff format --check .
+
+  format:
+    cmds:
+      - uv run ruff format .
+      - uv run ruff check --fix .
 
   deps-audit:
     cmds:
