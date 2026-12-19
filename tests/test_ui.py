@@ -36,6 +36,24 @@ class TestPrinter(unittest.TestCase):
             print(console_output)
             self.assertEqual(console_output, expected_output)
 
+    def test_print_error(self) -> None:
+        expected_output = (
+            "╭─ Maven Settings Profile Switcher ─╮\n"
+            "│                                   │\n"
+            "│  Something [Errno 13] failed.     │\n"
+            "│  No changes were made.            │\n"
+            "│                                   │\n"
+            "╰───────────────────────────────────╯\n"
+        )
+        with mock.patch("msps.ui.Console") as mock_console:
+            self.printer.print_error(
+                "Something [Errno 13] failed.\nNo changes were made."
+            )
+            mock_console.assert_called_once_with()
+
+            console_output = get_mock_console_output(mock_console)
+            self.assertEqual(console_output, expected_output)
+
     def test_print_result_l2(self) -> None:
         m2_home = "/custom/path"
         current_profile = "profile1"

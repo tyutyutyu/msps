@@ -2,12 +2,12 @@ import os
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 import msps.core
 from msps.cli import app
 from msps.config import Config
-from msps.core import Msps, find_settings_profiles
+from msps.core import MissingProfileError, Msps, MspsError, find_settings_profiles
 from msps.maven import Maven
 
 
@@ -59,10 +59,13 @@ def test_discovery_ignores_non_profile_files(m2_home: Path) -> None:
     assert list(find_settings_profiles(Maven(), Config())) == ["a"]
 
 
-def test_no_profile_file_raises_file_not_found(m2_home: Path) -> None:
+def test_no_profile_file_raises_readable_error(m2_home: Path) -> None:
     (m2_home / "settings.xml").write_text("<settings/>")
-    with pytest.raises(FileNotFoundError, match="No settings profile file found"):
+    with pytest.raises(MspsError) as excinfo:
         Msps(maven=Maven())
+    message = str(excinfo.value)
+    assert str(m2_home) in message
+    assert "settings__<profile_name>.xml" in message
 
 
 def test_current_profile_from_symlink(m2_home: Path) -> None:
@@ -101,17 +104,12 @@ def test_next_profile_without_current_is_first_by_name(m2_home: Path) -> None:
     assert Msps(maven=Maven())._get_next_profile() == "a"
 
 
-def test_switch_to_missing_profile_exits_and_keeps_link(
-    m2_home: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_switch_to_missing_profile_raises_and_keeps_link(m2_home: Path) -> None:
     write_profiles(m2_home, ["a", "b"], current="a")
-    with pytest.raises(SystemExit) as excinfo:
+    with pytest.raises(MissingProfileError) as excinfo:
         Msps(maven=Maven()).switch_to("missing")
-    assert excinfo.value.code == 1
+    assert excinfo.value.profile == "missing"
     assert link_target(m2_home) == str(m2_home / "settings__a.xml")
-    out = capsys.readouterr().out
-    assert "Missing profile: missing" in out
-    assert "No changes were made." in out
 
 
 def test_list_prints_profile_names(
@@ -125,25 +123,152 @@ def test_list_prints_profile_names(
     assert "beta" in out
 
 
-def test_known_defect_switch_fails_without_settings_file(m2_home: Path) -> None:
-    # Known defect, pinned until it is fixed: unlinking the missing
-    # settings.xml fails, so no link is created.
+def test_switch_creates_link_without_settings_file(
+    m2_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_profiles(m2_home, ["b", "a"])
+    Msps(maven=Maven()).switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__b.xml")
+    assert "Profile changed from <empty> to b." in capsys.readouterr().out
+
+
+def test_switch_next_creates_first_link_without_settings_file(m2_home: Path) -> None:
+    write_profiles(m2_home, ["b", "a"])
+    Msps(maven=Maven()).switch_to(None)
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
+
+
+def test_regular_settings_file_has_no_current_profile_and_lists(
+    m2_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     write_profiles(m2_home, ["a"])
-    with pytest.raises(FileNotFoundError):
-        Msps(maven=Maven()).switch_to("a")
-    assert not os.path.lexists(m2_home / "settings.xml")
+    (m2_home / "settings.xml").write_text("<settings>original</settings>")
+    msps = Msps(maven=Maven())
+    assert msps._current_profile is None
+    msps.list()
+    assert "Available settings profiles:" in capsys.readouterr().out
 
 
-def test_known_defect_regular_settings_file_raises_os_error(m2_home: Path) -> None:
-    # Known defect, pinned until it is fixed: a regular settings.xml is not
-    # a link, so reading it as one fails with OSError.
+def test_switch_refuses_regular_settings_file(m2_home: Path) -> None:
     write_profiles(m2_home, ["a"])
     settings = m2_home / "settings.xml"
-    settings.write_text("<settings>original</settings>")
-    with pytest.raises(OSError):
-        Msps(maven=Maven())
-    assert settings.read_text() == "<settings>original</settings>"
+    settings.write_bytes(b"<settings>original</settings>")
+    with pytest.raises(MspsError) as excinfo:
+        Msps(maven=Maven()).switch_to("a")
+    message = str(excinfo.value)
+    assert "not a symbolic link" in message
+    assert "settings__<name>.xml" in message
+    assert "No changes were made." in message
+    assert settings.read_bytes() == b"<settings>original</settings>"
     assert not settings.is_symlink()
+    assert sorted(p.name for p in m2_home.iterdir()) == [
+        "settings.xml",
+        "settings__a.xml",
+    ]
+
+
+def test_dangling_link_has_no_current_profile_and_is_replaced(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    (m2_home / "settings.xml").symlink_to(m2_home / "gone.xml")
+    msps = Msps(maven=Maven())
+    assert msps._current_profile is None
+    msps.switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__b.xml")
+
+
+def test_link_to_foreign_file_is_replaced(m2_home: Path, tmp_path: Path) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    foreign = tmp_path / "elsewhere" / "settings__a.xml"
+    foreign.parent.mkdir()
+    foreign.write_text("<settings>foreign</settings>")
+    (m2_home / "settings.xml").symlink_to(foreign)
+    msps = Msps(maven=Maven())
+    assert msps._current_profile is None
+    msps.switch_to("a")
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
+    assert foreign.read_text() == "<settings>foreign</settings>"
+
+
+def test_switch_refuses_profile_removed_after_discovery(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"], current="a")
+    msps = Msps(maven=Maven())
+    (m2_home / "settings__b.xml").unlink()
+    with pytest.raises(MspsError, match="does not exist"):
+        msps.switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
+    assert not any(p.name.startswith(".msps") for p in m2_home.iterdir())
+
+
+def test_switch_refuses_profile_outside_maven_home(
+    m2_home: Path, tmp_path: Path
+) -> None:
+    write_profiles(m2_home, ["a", "b"], current="a")
+    msps = Msps(maven=Maven())
+    outside = tmp_path / "outside" / "settings__b.xml"
+    outside.parent.mkdir()
+    outside.write_text("<settings/>")
+    msps._profiles["b"] = str(outside)
+    with pytest.raises(MspsError, match="not located directly"):
+        msps.switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
+
+
+def test_switch_supports_profile_file_that_is_a_symlink(
+    m2_home: Path, tmp_path: Path
+) -> None:
+    write_profiles(m2_home, ["a"], current="a")
+    dotfiles = tmp_path / "dotfiles"
+    dotfiles.mkdir()
+    real = dotfiles / "b.xml"
+    real.write_text("<settings>b</settings>")
+    (m2_home / "settings__b.xml").symlink_to(real)
+    Msps(maven=Maven()).switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__b.xml")
+
+
+def test_failed_replacement_keeps_previous_link_and_removes_temporary(
+    m2_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_profiles(m2_home, ["a", "b"], current="a")
+    msps = Msps(maven=Maven())
+
+    def fail(src: object, dst: object) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(MspsError, match="replace failed"):
+        msps.switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
+    assert sorted(p.name for p in m2_home.iterdir()) == [
+        "settings.xml",
+        "settings__a.xml",
+        "settings__b.xml",
+    ]
+
+
+def test_existing_temporary_name_is_not_touched(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"], current="a")
+    temporary = m2_home / f".msps-settings-{os.getpid()}.tmp"
+    temporary.write_text("user file")
+    with pytest.raises(MspsError):
+        Msps(maven=Maven()).switch_to("b")
+    assert temporary.read_text() == "user file"
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
+
+
+def test_os_error_text_is_reported(
+    m2_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_profiles(m2_home, ["a", "b"], current="a")
+    msps = Msps(maven=Maven())
+
+    def deny(self: Path, target: object, *args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "symlink_to", deny)
+    with pytest.raises(MspsError, match="Permission denied"):
+        msps.switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
 
 
 def test_cli_switch_changes_link(m2_home: Path) -> None:
@@ -178,3 +303,66 @@ def test_cli_list_uses_m2_home_set_only_for_the_call(
     assert "gamma" in result.output
     assert "delta" in result.output
     assert "M2_HOME" not in os.environ
+
+
+def run_cli(m2: Path, *args: str) -> Result:
+    return CliRunner().invoke(app, list(args), env={"M2_HOME": str(m2)})
+
+
+def assert_no_traceback(result: Result) -> None:
+    assert "Traceback" not in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_cli_switch_without_settings_file(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    result = run_cli(m2_home, "switch", "b")
+    assert result.exit_code == 0
+    assert "Profile changed from <empty> to b." in result.output
+    assert link_target(m2_home) == str(m2_home / "settings__b.xml")
+    assert_no_traceback(result)
+
+
+def test_cli_switch_next_without_settings_file(m2_home: Path) -> None:
+    write_profiles(m2_home, ["b", "a"])
+    result = run_cli(m2_home, "switch")
+    assert result.exit_code == 0
+    assert "Profile changed from <empty> to a." in result.output
+    assert link_target(m2_home) == str(m2_home / "settings__a.xml")
+    assert_no_traceback(result)
+
+
+def test_cli_regular_settings_file(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a"])
+    settings = m2_home / "settings.xml"
+    settings.write_bytes(b"keep")
+
+    listed = run_cli(m2_home, "list")
+    assert listed.exit_code == 0
+    assert_no_traceback(listed)
+
+    for args in (["switch", "a"], ["switch"]):
+        result = run_cli(m2_home, *args)
+        assert result.exit_code == 1
+        assert "not a symbolic link" in result.output
+        assert "No changes were made." in result.output
+        assert_no_traceback(result)
+        assert settings.read_bytes() == b"keep"
+        assert not settings.is_symlink()
+
+
+@pytest.mark.parametrize("args", [["list"], ["switch"], ["switch", "a"]])
+def test_cli_no_profile_file(m2_home: Path, args: list[str]) -> None:
+    result = run_cli(m2_home, *args)
+    assert result.exit_code == 1
+    assert "No settings profile file found" in result.output
+    assert "settings__<profile_name>.xml" in result.output
+    assert_no_traceback(result)
+
+
+def test_cli_unknown_profile_prints_panel(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a"], current="a")
+    result = run_cli(m2_home, "switch", "missing")
+    assert result.exit_code == 1
+    assert "Missing profile: missing" in result.output
+    assert_no_traceback(result)

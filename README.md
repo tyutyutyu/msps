@@ -48,6 +48,15 @@ The profiles should be named in the following format:
 settings__profile_name.xml
 ```
 
+### First use
+
+If you already have a `settings.xml` in the Maven home directory, MSPS does not touch it, because it only manages `settings.xml` when it is a symbolic link. To adopt it, rename it to `settings__<name>.xml` and run `msps switch <name>`:
+
+```plain
+mv ~/.m2/settings.xml ~/.m2/settings__default.xml
+msps switch default
+```
+
 ## :wrench: Usage
 
 ```plain
