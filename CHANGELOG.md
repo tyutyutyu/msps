@@ -12,3 +12,13 @@ Releases up to and including 1.0.4 are documented at https://github.com/tyutyuty
 ### Changed
 
 - Minimum supported Python version is now 3.14 (previously 3.13).
+
+### Fixed
+
+- `msps switch` creates the `settings.xml` link when it does not exist yet, instead of failing with a traceback.
+- `msps list` works when `settings.xml` is a regular file, and `msps switch` refuses to touch it, explains how to adopt it, and leaves it unchanged.
+- Every command prints a readable message and exits with code 1 when no profile file exists in the Maven home, instead of showing a traceback.
+- A `settings.xml` link that points to something other than a discovered profile is treated as having no current profile and is replaced by `msps switch`.
+- `msps switch` checks that the profile file exists and is located directly in the Maven home before switching.
+- The `settings.xml` link is replaced atomically, so a failed switch keeps the previous link.
+- Operating system errors during a switch are reported as a message that includes the error text, with exit code 1.

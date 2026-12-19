@@ -79,6 +79,9 @@ class Printer:
             style="white on rgb(50,0,0)",
         )
 
+    def print_error(self, message: str) -> None:
+        self._print(Text(message), style="white on rgb(50,0,0)")
+
     def print_profiles(self, settings_profiles: MavenProfiles) -> None:
         self._print(
             self.text_settings_profiles(settings_profiles),
