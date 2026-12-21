@@ -1,10 +1,13 @@
 import io
+import re
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from rich.console import Console
 
-from msps.ui import Printer
+from msps.ui import TITLE, Printer
 
 
 def get_mock_console_output(mock_console: mock.Mock) -> str:
@@ -122,3 +125,35 @@ class TestPrinter(unittest.TestCase):
             console_output = get_mock_console_output(mock_console)
             print(console_output)
             self.assertEqual(console_output, expected_output)
+
+    def test_print_file_highlights_xml_without_panel(self) -> None:
+        text = "<settings>\n  <mirrors/> <!-- Grüße -->\n</settings>"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings__work.xml"
+            path.write_bytes(text.encode())
+            output = io.StringIO()
+            self.printer.print_file(path, Console(file=output, force_terminal=True))
+        rendered = output.getvalue()
+        self.assertIn("\x1b[", rendered)
+        self.assertIn("Grüße", rendered)
+        self.assertNotIn("╭", rendered)
+        self.assertNotIn(TITLE, rendered)
+
+    def test_print_file_wraps_long_lines(self) -> None:
+        text = "<a>" + "x" * 30 + "MARK</a>"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings__work.xml"
+            path.write_bytes(text.encode())
+            output = io.StringIO()
+            console = Console(file=output, force_terminal=True, width=20)
+            self.printer.print_file(path, console)
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())
+        self.assertIn(text, "".join(plain.split()))
+
+    def test_print_file_replaces_invalid_utf8(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings__work.xml"
+            path.write_bytes(b"<a>\xff</a>")
+            output = io.StringIO()
+            self.printer.print_file(path, Console(file=output, force_terminal=True))
+        self.assertIn("\ufffd", output.getvalue())

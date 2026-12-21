@@ -1,7 +1,9 @@
 import builtins
 import json
+import sys
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -53,6 +55,47 @@ def switch(
 def list() -> None:
     with _report_errors():
         Msps().list()
+
+
+def _stdout_is_terminal() -> bool:
+    return sys.stdout.isatty()
+
+
+@app.command()
+def show(
+    profile: Annotated[
+        str | None, typer.Argument(autocompletion=complete_profile)
+    ] = None,
+) -> None:
+    """Print the content of a profile's settings file (the active one by default)."""
+    with _report_errors():
+        if profile is None:
+            try:
+                result = Msps().check_active_profile()
+            except MspsError:
+                result = NoActiveProfile(
+                    "No settings profile file found "
+                    "(profile files must be named settings__<profile_name>.xml)."
+                )
+            if isinstance(result, NoActiveProfile):
+                typer.echo(result.reason, err=True)
+                raise typer.Exit(code=1)
+            path = Path(result.path)
+        else:
+            path = Msps().profile_path(profile)
+
+        if _stdout_is_terminal():
+            try:
+                Printer().print_file(path)
+            except OSError as error:
+                raise MspsError(f"Could not read {path}: {error}") from error
+        else:
+            try:
+                data = path.read_bytes()
+            except OSError as error:
+                raise MspsError(f"Could not read {path}: {error}") from error
+            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.flush()
 
 
 @app.command()

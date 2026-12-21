@@ -1,5 +1,8 @@
+from pathlib import Path
+
 from rich.console import Console, Group, RenderableType
 from rich.panel import Panel
+from rich.syntax import Syntax
 from rich.text import Text
 
 from msps.model import MavenProfiles
@@ -87,3 +90,8 @@ class Printer:
             self.text_settings_profiles(settings_profiles),
             style="white",
         )
+
+    def print_file(self, path: Path, console: Console | None = None) -> None:
+        """Print the file with XML syntax highlighting and without a panel."""
+        content = path.read_bytes().decode("utf-8", errors="replace")
+        (console or Console()).print(Syntax(content, "xml", word_wrap=True))
