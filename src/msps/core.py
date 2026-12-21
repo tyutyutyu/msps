@@ -6,7 +6,7 @@ from pathlib import Path
 
 from msps.config import Config
 from msps.maven import Maven
-from msps.model import MavenProfiles
+from msps.model import ActiveProfile, MavenProfiles, NoActiveProfile
 from msps.ui import Printer
 
 
@@ -52,6 +52,23 @@ class Msps:
 
         self._current_profile = self._get_current_profile()
 
+    @property
+    def active_profile(self) -> ActiveProfile | None:
+        result = self.check_active_profile()
+        return result if isinstance(result, ActiveProfile) else None
+
+    def check_active_profile(self) -> ActiveProfile | NoActiveProfile:
+        """Detect the active profile now and name the reason when there is none."""
+        name, reason = self._detect_current_profile()
+        if name is None:
+            return NoActiveProfile(reason)
+        profile_file = Path(self._profiles[name])
+        if not profile_file.is_file():
+            return NoActiveProfile(
+                f"The profile file {profile_file} does not exist or is not a file."
+            )
+        return ActiveProfile(name, os.path.abspath(profile_file))
+
     def switch_to(self, profile: str | None) -> None:
         if profile:
             self._validate_profile(profile)
@@ -66,19 +83,24 @@ class Msps:
         self._printer.print_profiles(self._profiles)
 
     def _get_current_profile(self) -> str | None:
+        return self._detect_current_profile()[0]
+
+    def _detect_current_profile(self) -> tuple[str | None, str]:
         settings = self._maven.maven_settings
+        if not os.path.lexists(settings):
+            return None, f"{settings} does not exist."
         if not settings.is_symlink():
-            return None
+            return None, f"{settings} is not a symbolic link."
         try:
             target = settings.readlink()
-        except OSError:
-            return None
+        except OSError as error:
+            return None, f"{settings} cannot be read: {error}"
 
         target_path = os.path.normpath(settings.parent / target)
         for name, path in self._profiles.items():
             if os.path.normpath(path) == target_path:
-                return name
-        return None
+                return name, ""
+        return None, f"{settings} points to {target_path}, which is not a profile file."
 
     def _get_next_profile(self) -> str:
         if not self._current_profile:

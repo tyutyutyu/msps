@@ -9,6 +9,10 @@ Releases up to and including 1.0.4 are documented at https://github.com/tyutyuty
 
 ## [Unreleased]
 
+### Added
+
+- `msps current` prints the active profile name for scripts and shell prompts, and `msps current --json` prints the name and the profile file path as JSON. Both exit with code 1 and report the reason on stderr when there is no active profile.
+
 ### Changed
 
 - Minimum supported Python version is now 3.14 (previously 3.13).
