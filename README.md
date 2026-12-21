@@ -67,6 +67,7 @@ msps <command> [profile]
 
 - `switch` - Switch to the next available profile or the specified profile.
 - `list` - List available profiles.
+- `current` - Print the active profile in a machine-readable form (`--json` for JSON).
 
 ### Profile
 
@@ -146,4 +147,34 @@ msps list
 │    - work (/home/testuser/.m2/settings__work.xml)          │
 │                                                            │
 ╰────────────────────────────────────────────────────────────╯
+```
+
+### Show the active profile
+
+`msps current` prints only the name of the active profile, so scripts can read it.
+
+```bash
+msps current
+```
+
+```plain
+work
+```
+
+With `--json` it prints one JSON object with the profile name and the absolute path of the profile file.
+
+```bash
+msps current --json
+```
+
+```plain
+{"profile": "work", "path": "/home/testuser/.m2/settings__work.xml"}
+```
+
+When there is no active profile (`settings.xml` is missing, is not a symbolic link, points to a file that is not a discovered profile, or no profile file exists), nothing is written to stdout in plain mode, `--json` prints `{"profile": null, "path": null}`, a one-line reason is written to stderr, and the exit code is 1.
+
+### Show the active profile in the shell prompt
+
+```bash
+PS1='[$(msps current 2>/dev/null)] \$ '
 ```

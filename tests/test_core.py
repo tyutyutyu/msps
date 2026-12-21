@@ -366,3 +366,14 @@ def test_cli_unknown_profile_prints_panel(m2_home: Path) -> None:
     assert result.exit_code == 1
     assert "Missing profile: missing" in result.output
     assert_no_traceback(result)
+
+
+def test_active_profile_is_read_on_demand_after_a_switch(m2_home: Path) -> None:
+    write_profiles(m2_home, ["work", "home"], current="work")
+    msps_instance = Msps()
+    assert msps_instance.active_profile is not None
+    assert msps_instance.active_profile.name == "work"
+    msps_instance.switch_to("home")
+    assert msps_instance.active_profile is not None
+    assert msps_instance.active_profile.name == "home"
+    assert msps_instance.active_profile.path == str(m2_home / "settings__home.xml")

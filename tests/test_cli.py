@@ -1,4 +1,9 @@
-from typer.testing import CliRunner
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner, Result
 
 from msps.cli import app
 
@@ -15,6 +20,7 @@ def test_cli_help() -> None:
     assert result.exit_code == 0
     assert "switch" in result.output
     assert "list" in result.output
+    assert "current" in result.output
 
 
 def test_switch_help() -> None:
@@ -29,3 +35,98 @@ def test_list_help() -> None:
     runner = CliRunner()
     result = runner.invoke(app, ["list", "--help"])
     assert result.exit_code == 0
+
+
+def _make_home(tmp_path: Path) -> Path:
+    for name in ("work", "home"):
+        (tmp_path / f"settings__{name}.xml").write_text("<settings/>")
+    return tmp_path
+
+
+def _invoke(tmp_path: Path, *args: str) -> Result:
+    return CliRunner().invoke(app, ["current", *args], env={"M2_HOME": str(tmp_path)})
+
+
+def _assert_clean_stdout(result: Result) -> None:
+    assert "\x1b" not in result.stdout
+    assert "╭" not in result.stdout
+
+
+def test_current_plain(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    (tmp_path / "settings.xml").symlink_to(tmp_path / "settings__work.xml")
+    result = _invoke(tmp_path)
+    assert result.exit_code == 0
+    assert result.stdout == "work\n"
+    _assert_clean_stdout(result)
+
+
+def test_current_json(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    (tmp_path / "settings.xml").symlink_to("settings__work.xml")
+    result = _invoke(tmp_path, "--json")
+    assert result.exit_code == 0
+    assert result.stdout.count("\n") == 1
+    assert json.loads(result.stdout) == {
+        "profile": "work",
+        "path": str(tmp_path / "settings__work.xml"),
+    }
+    _assert_clean_stdout(result)
+
+
+def _no_active_missing(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+
+
+def _no_active_regular_file(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    (tmp_path / "settings.xml").write_text("<settings/>")
+
+
+def _no_active_unknown_target(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    (tmp_path / "other.txt").write_text("x")
+    (tmp_path / "settings.xml").symlink_to(tmp_path / "other.txt")
+
+
+def _no_active_no_profiles(tmp_path: Path) -> None:
+    pass
+
+
+def _no_active_directory_profile(tmp_path: Path) -> None:
+    (tmp_path / "settings__work.xml").mkdir()
+    (tmp_path / "settings.xml").symlink_to(tmp_path / "settings__work.xml")
+
+
+def _no_active_dangling_profile(tmp_path: Path) -> None:
+    (tmp_path / "settings__work.xml").symlink_to(tmp_path / "gone.xml")
+    (tmp_path / "settings.xml").symlink_to(tmp_path / "settings__work.xml")
+
+
+@pytest.mark.parametrize(
+    ("setup", "reason"),
+    [
+        (_no_active_missing, "settings.xml does not exist."),
+        (_no_active_regular_file, "settings.xml is not a symbolic link."),
+        (_no_active_unknown_target, "which is not a profile file."),
+        (_no_active_no_profiles, "No settings profile file found"),
+        (_no_active_directory_profile, "does not exist or is not a file."),
+        (_no_active_dangling_profile, "does not exist or is not a file."),
+    ],
+)
+@pytest.mark.parametrize("json_mode", [False, True])
+def test_current_no_active_profile(
+    tmp_path: Path, setup: Callable[[Path], None], reason: str, json_mode: bool
+) -> None:
+    setup(tmp_path)
+    result = _invoke(tmp_path, *(["--json"] if json_mode else []))
+    assert result.exit_code == 1
+    if json_mode:
+        assert result.stdout == '{"profile": null, "path": null}\n'
+    else:
+        assert result.stdout == ""
+    assert reason in result.stderr
+    assert len(result.stderr.splitlines()) == 1
+    assert "Traceback" not in result.stderr
+    assert "Traceback" not in result.stdout
+    _assert_clean_stdout(result)
