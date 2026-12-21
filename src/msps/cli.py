@@ -1,3 +1,4 @@
+import builtins
 import json
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -5,7 +6,9 @@ from typing import Annotated
 
 import typer
 
-from msps.core import MissingProfileError, Msps, MspsError
+from msps.config import Config
+from msps.core import MissingProfileError, Msps, MspsError, find_settings_profiles
+from msps.maven import Maven
 from msps.model import NoActiveProfile
 from msps.ui import Printer
 
@@ -24,8 +27,24 @@ def _report_errors() -> Generator[None]:
         raise typer.Exit(code=1) from error
 
 
+def complete_profile(incomplete: str) -> builtins.list[str]:
+    """Return the profile names starting with ``incomplete`` for shell completion.
+
+    Never raises and never prints, so a failure cannot corrupt the command line.
+    """
+    try:
+        profiles = find_settings_profiles(Maven(), Config())
+        return sorted(name for name in profiles if name.startswith(incomplete))
+    except Exception:
+        return []
+
+
 @app.command()
-def switch(profile: Annotated[str | None, typer.Argument()] = None) -> None:
+def switch(
+    profile: Annotated[
+        str | None, typer.Argument(autocompletion=complete_profile)
+    ] = None,
+) -> None:
     with _report_errors():
         Msps().switch_to(profile)
 
