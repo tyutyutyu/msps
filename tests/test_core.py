@@ -7,7 +7,13 @@ from typer.testing import CliRunner, Result
 import msps.core
 from msps.cli import app
 from msps.config import Config
-from msps.core import MissingProfileError, Msps, MspsError, find_settings_profiles
+from msps.core import (
+    MissingProfileError,
+    Msps,
+    MspsError,
+    diff_profile_files,
+    find_settings_profiles,
+)
 from msps.maven import Maven
 
 
@@ -377,3 +383,44 @@ def test_active_profile_is_read_on_demand_after_a_switch(m2_home: Path) -> None:
     assert msps_instance.active_profile is not None
     assert msps_instance.active_profile.name == "home"
     assert msps_instance.active_profile.path == str(m2_home / "settings__home.xml")
+
+
+def test_diff_profile_files_returns_unified_diff(tmp_path: Path) -> None:
+    path_a = tmp_path / "settings__a.xml"
+    path_b = tmp_path / "settings__b.xml"
+    path_a.write_text("1\n2\n3\n4\n5\n6\n7\n8\n9\n")
+    path_b.write_text("1\n2\n3\n4\nfive\n6\n7\n8\n9\n")
+    assert diff_profile_files(path_a, path_b) == [
+        "--- settings__a.xml\n",
+        "+++ settings__b.xml\n",
+        "@@ -2,7 +2,7 @@\n",
+        " 2\n",
+        " 3\n",
+        " 4\n",
+        "-5\n",
+        "+five\n",
+        " 6\n",
+        " 7\n",
+        " 8\n",
+    ]
+
+
+def test_diff_profile_files_is_empty_for_identical_files(tmp_path: Path) -> None:
+    path_a = tmp_path / "settings__a.xml"
+    path_a.write_text("<settings/>\n")
+    assert diff_profile_files(path_a, path_a) == []
+
+
+def test_diff_profile_files_replaces_invalid_utf8(tmp_path: Path) -> None:
+    path_a = tmp_path / "settings__a.xml"
+    path_b = tmp_path / "settings__b.xml"
+    path_a.write_bytes(b"<a>\xff</a>\n")
+    path_b.write_bytes(b"<a/>\n")
+    assert "-<a>\ufffd</a>\n" in diff_profile_files(path_a, path_b)
+
+
+def test_diff_profile_files_reports_unreadable_file(tmp_path: Path) -> None:
+    path_a = tmp_path / "settings__a.xml"
+    path_a.write_text("<a/>\n")
+    with pytest.raises(MspsError, match="Could not read"):
+        diff_profile_files(path_a, tmp_path / "settings__missing.xml")

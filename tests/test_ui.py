@@ -157,3 +157,13 @@ class TestPrinter(unittest.TestCase):
             output = io.StringIO()
             self.printer.print_file(path, Console(file=output, force_terminal=True))
         self.assertIn("\ufffd", output.getvalue())
+
+    def test_print_diff_highlights_without_panel(self) -> None:
+        diff = "--- settings__a.xml\n+++ settings__b.xml\n@@ -1 +1 @@\n-<a/>\n+<b/>\n"
+        output = io.StringIO()
+        self.printer.print_diff(diff, Console(file=output, force_terminal=True))
+        rendered = output.getvalue()
+        self.assertIn("\x1b[", rendered)
+        self.assertIn("settings__b.xml", rendered)
+        self.assertNotIn("╭", rendered)
+        self.assertNotIn(TITLE, rendered)

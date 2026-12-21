@@ -69,10 +69,11 @@ msps <command> [profile]
 - `list` - List available profiles.
 - `current` - Print the active profile in a machine-readable form (`--json` for JSON).
 - `show` - Print the content of a profile's settings file (the active profile when none is given).
+- `diff` - Print the unified diff of two profiles' settings files.
 
 ### Profile
 
-- The name of the profile to switch to, or to show.
+- The name of the profile to switch to, to show, or (two names) to compare with `diff`.
 
 ## :keyboard: Shell completion
 
@@ -90,7 +91,7 @@ To print the completion script instead of installing it, for example to review i
 msps --show-completion
 ```
 
-For `msps switch` and `msps show`, the Tab key also completes the profile names found in the Maven home directory:
+For `msps switch`, `msps show` and `msps diff`, the Tab key also completes the profile names found in the Maven home directory:
 
 ```plain
 $ msps switch w<Tab>
@@ -221,3 +222,22 @@ An unknown profile name prints the `Missing profile` panel and exits with code 1
 
 > [!WARNING]
 > The file is shown exactly as it is, unmasked, like `cat` would. Settings files often contain repository passwords, so be careful when sharing the output.
+
+### Compare two profiles
+
+`msps diff` prints a unified diff (three lines of context) of two profile files, so you can see which lines differ without running an external diff tool.
+
+```bash
+msps diff work home
+```
+
+The header names are the file names `settings__work.xml` and `settings__home.xml`. In a terminal the diff is highlighted. When the output is redirected or piped, the plain unified diff text is written, so it can be saved or passed to other tools for review:
+
+```bash
+msps diff work home > profiles.diff
+```
+
+Unlike the POSIX `diff` tool, `msps diff` exits with code 0 whenever the comparison ran, whether or not the files differ, because exit code 1 means an error in msps. When the profiles are identical, including when the same profile is given twice, nothing is written to stdout and the line `Profiles work and home are identical.` is written to stderr. An unknown profile name prints the `Missing profile` panel for the first unknown name and exits with code 1.
+
+> [!WARNING]
+> The diff shows the lines exactly as they are in the files, unmasked. Settings files often contain repository passwords, so be careful when sharing the output.

@@ -9,7 +9,13 @@ from typing import Annotated
 import typer
 
 from msps.config import Config
-from msps.core import MissingProfileError, Msps, MspsError, find_settings_profiles
+from msps.core import (
+    MissingProfileError,
+    Msps,
+    MspsError,
+    diff_profile_files,
+    find_settings_profiles,
+)
 from msps.maven import Maven
 from msps.model import NoActiveProfile
 from msps.ui import Printer
@@ -96,6 +102,33 @@ def show(
                 raise MspsError(f"Could not read {path}: {error}") from error
             sys.stdout.buffer.write(data)
             sys.stdout.buffer.flush()
+
+
+@app.command()
+def diff(
+    profile_a: Annotated[str, typer.Argument(autocompletion=complete_profile)],
+    profile_b: Annotated[str, typer.Argument(autocompletion=complete_profile)],
+) -> None:
+    """Print the unified diff of two profiles' settings files.
+
+    Exits with 0 whenever the comparison ran, whether or not the files differ.
+    """
+    with _report_errors():
+        msps = Msps()
+        path_a = msps.profile_path(profile_a)
+        path_b = msps.profile_path(profile_b)
+        lines = diff_profile_files(path_a, path_b)
+
+    if not lines:
+        typer.echo(f"Profiles {profile_a} and {profile_b} are identical.", err=True)
+        return
+
+    text = "".join(lines)
+    if _stdout_is_terminal():
+        Printer().print_diff(text)
+    else:
+        sys.stdout.buffer.write(text.encode("utf-8"))
+        sys.stdout.buffer.flush()
 
 
 @app.command()
