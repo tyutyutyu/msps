@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from msps.cli import app
+from msps.cli import app, complete_profile
 
 
 def test_cli_imports() -> None:
@@ -130,3 +130,34 @@ def test_current_no_active_profile(
     assert "Traceback" not in result.stderr
     assert "Traceback" not in result.stdout
     _assert_clean_stdout(result)
+
+
+def test_complete_profile_filters_by_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("M2_HOME", str(tmp_path))
+    for name in ("work", "personal"):
+        (tmp_path / f"settings__{name}.xml").write_text("<settings/>")
+    assert complete_profile("") == ["personal", "work"]
+    assert complete_profile("w") == ["work"]
+    assert complete_profile("x") == []
+
+
+def test_complete_profile_without_profiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("M2_HOME", str(tmp_path))
+    assert complete_profile("") == []
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+
+
+def test_complete_profile_missing_maven_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("M2_HOME", str(tmp_path / "missing"))
+    assert complete_profile("") == []
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""

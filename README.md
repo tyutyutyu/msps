@@ -73,6 +73,29 @@ msps <command> [profile]
 
 - The name of the profile to switch to.
 
+## :keyboard: Shell completion
+
+MSPS can complete commands and options with the Tab key in bash, zsh, fish and PowerShell.
+
+Install the completion for your current shell, then restart the shell:
+
+```bash
+msps --install-completion
+```
+
+To print the completion script instead of installing it, for example to review it or to place it yourself:
+
+```bash
+msps --show-completion
+```
+
+For `msps switch`, the Tab key also completes the profile names found in the Maven home directory:
+
+```plain
+$ msps switch w<Tab>
+$ msps switch work
+```
+
 ## :man_mechanic: Examples
 
 ### Unspecified profile switch
