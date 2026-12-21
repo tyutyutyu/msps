@@ -7,6 +7,8 @@ from typer.testing import CliRunner, Result
 
 from msps.cli import app, complete_profile
 
+USAGE_ERROR_EXIT_CODE = 2
+
 
 def test_cli_imports() -> None:
     """Verify msps.cli and its typer dependency are importable."""
@@ -22,6 +24,7 @@ def test_cli_help() -> None:
     assert "list" in result.output
     assert "current" in result.output
     assert "show" in result.output
+    assert "diff" in result.output
 
 
 def test_switch_help() -> None:
@@ -236,3 +239,116 @@ def test_show_uses_highlighting_on_terminal(
     result = CliRunner().invoke(app, ["show", "work"])
     assert result.exit_code == 0
     assert printed == [tmp_path / "settings__work.xml"]
+
+
+def _diff(tmp_path: Path, *args: str) -> Result:
+    return CliRunner().invoke(app, ["diff", *args], env={"M2_HOME": str(tmp_path)})
+
+
+def _make_diff_home(tmp_path: Path) -> None:
+    (tmp_path / "settings__a.xml").write_text("<settings>\n  <a/>\n</settings>\n")
+    (tmp_path / "settings__b.xml").write_text("<settings>\n  <b/>\n</settings>\n")
+
+
+def test_diff_different_profiles(tmp_path: Path) -> None:
+    _make_diff_home(tmp_path)
+    result = _diff(tmp_path, "a", "b")
+    assert result.exit_code == 0
+    assert result.stdout.startswith("--- settings__a.xml\n+++ settings__b.xml\n")
+    lines = result.stdout.splitlines()
+    assert [line for line in lines if line.startswith("-") and line[1] != "-"] == [
+        "-  <a/>"
+    ]
+    assert [line for line in lines if line.startswith("+") and line[1] != "+"] == [
+        "+  <b/>"
+    ]
+    assert result.stderr == ""
+
+
+def test_diff_writes_unchanged_bytes(tmp_path: Path) -> None:
+    (tmp_path / "settings__a.xml").write_bytes(
+        "<s>\r\n  <a/> Grüße\r\n</s>\r\n".encode()
+    )
+    (tmp_path / "settings__b.xml").write_bytes(
+        "<s>\r\n  <b/> 日本語\r\n</s>\r\n".encode()
+    )
+    result = _diff(tmp_path, "a", "b")
+    assert result.exit_code == 0
+    expected = (
+        "--- settings__a.xml\n"
+        "+++ settings__b.xml\n"
+        "@@ -1,3 +1,3 @@\n"
+        " <s>\r\n"
+        "-  <a/> Grüße\r\n"
+        "+  <b/> 日本語\r\n"
+        " </s>\r\n"
+    )
+    assert result.stdout_bytes == expected.encode()
+
+
+def test_diff_identical_profiles(tmp_path: Path) -> None:
+    _make_diff_home(tmp_path)
+    (tmp_path / "settings__c.xml").write_text("<settings>\n  <a/>\n</settings>\n")
+    result = _diff(tmp_path, "a", "c")
+    assert result.exit_code == 0
+    assert result.stdout == ""
+    assert result.stderr == "Profiles a and c are identical.\n"
+
+
+def test_diff_same_profile_twice(tmp_path: Path) -> None:
+    _make_diff_home(tmp_path)
+    result = _diff(tmp_path, "a", "a")
+    assert result.exit_code == 0
+    assert result.stdout == ""
+    assert result.stderr == "Profiles a and a are identical.\n"
+
+
+@pytest.mark.parametrize("args", [("nope", "a"), ("a", "nope")])
+def test_diff_unknown_profile(tmp_path: Path, args: tuple[str, str]) -> None:
+    _make_diff_home(tmp_path)
+    result = _diff(tmp_path, *args)
+    assert result.exit_code == 1
+    assert "Missing profile" in result.output
+    assert "nope" in result.output
+
+
+def test_diff_first_unknown_name_is_reported(tmp_path: Path) -> None:
+    _make_diff_home(tmp_path)
+    result = _diff(tmp_path, "one", "two")
+    assert result.exit_code == 1
+    assert "one" in result.output
+    assert "two" not in result.output.replace("Maven", "")
+
+
+@pytest.mark.parametrize("args", [(), ("a",)])
+def test_diff_missing_argument(tmp_path: Path, args: tuple[str, ...]) -> None:
+    _make_diff_home(tmp_path)
+    result = _diff(tmp_path, *args)
+    assert result.exit_code == USAGE_ERROR_EXIT_CODE
+
+
+def test_diff_unreadable_profile(tmp_path: Path) -> None:
+    _make_diff_home(tmp_path)
+    (tmp_path / "settings__b.xml").unlink()
+    (tmp_path / "settings__b.xml").mkdir()
+    result = _diff(tmp_path, "a", "b")
+    assert result.exit_code == 1
+    assert "Could not read" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_diff_uses_highlighting_on_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _make_diff_home(tmp_path)
+    monkeypatch.setenv("M2_HOME", str(tmp_path))
+    printed: list[str] = []
+    monkeypatch.setattr("msps.cli._stdout_is_terminal", lambda: True)
+    monkeypatch.setattr(
+        "msps.cli.Printer.print_diff", lambda _self, text: printed.append(text)
+    )
+    result = CliRunner().invoke(app, ["diff", "a", "b"])
+    assert result.exit_code == 0
+    assert result.stdout == ""
+    assert len(printed) == 1
+    assert printed[0].startswith("--- settings__a.xml\n+++ settings__b.xml\n")

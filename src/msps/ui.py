@@ -95,3 +95,7 @@ class Printer:
         """Print the file with XML syntax highlighting and without a panel."""
         content = path.read_bytes().decode("utf-8", errors="replace")
         (console or Console()).print(Syntax(content, "xml", word_wrap=True))
+
+    def print_diff(self, diff: str, console: Console | None = None) -> None:
+        """Print unified diff text with diff highlighting and without a panel."""
+        (console or Console()).print(Syntax(diff, "diff", word_wrap=True))

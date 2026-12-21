@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 
+import difflib
 import os
 import re
 from pathlib import Path
@@ -29,6 +30,26 @@ def find_settings_profiles(maven: Maven, config: Config) -> MavenProfiles:
         if match:
             profiles[match.group(1)] = str(path)
     return dict(sorted(profiles.items()))
+
+
+def diff_profile_files(path_a: Path, path_b: Path) -> list[str]:
+    """Return the unified diff (three context lines) of two profile files.
+
+    The header names are the file names. The list is empty for identical files.
+    """
+    lines_a = _read_lines(path_a)
+    lines_b = _read_lines(path_b)
+    return list(
+        difflib.unified_diff(lines_a, lines_b, fromfile=path_a.name, tofile=path_b.name)
+    )
+
+
+def _read_lines(path: Path) -> list[str]:
+    try:
+        text = path.read_bytes().decode("utf-8", errors="replace")
+    except OSError as error:
+        raise MspsError(f"Could not read {path}: {error}") from error
+    return text.splitlines(keepends=True)
 
 
 class Msps:
