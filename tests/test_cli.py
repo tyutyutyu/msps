@@ -34,6 +34,12 @@ def test_switch_help() -> None:
     assert result.exit_code == 0
 
 
+def test_switch_help_shows_copy_option() -> None:
+    result = CliRunner().invoke(app, ["switch", "--help"])
+    assert "--copy" in result.output
+    assert "MSPS_COPY" in result.output
+
+
 def test_list_help() -> None:
     """Verify the list subcommand responds to --help without touching the filesystem."""
     runner = CliRunner()
@@ -84,7 +90,7 @@ def _no_active_missing(tmp_path: Path) -> None:
 
 def _no_active_regular_file(tmp_path: Path) -> None:
     _make_home(tmp_path)
-    (tmp_path / "settings.xml").write_text("<settings/>")
+    (tmp_path / "settings.xml").write_text("<edited/>")
 
 
 def _no_active_unknown_target(tmp_path: Path) -> None:
@@ -111,7 +117,10 @@ def _no_active_dangling_profile(tmp_path: Path) -> None:
     ("setup", "reason"),
     [
         (_no_active_missing, "settings.xml does not exist."),
-        (_no_active_regular_file, "settings.xml is not a symbolic link."),
+        (
+            _no_active_regular_file,
+            "settings.xml is not a symbolic link and matches no profile file.",
+        ),
         (_no_active_unknown_target, "which is not a profile file."),
         (_no_active_no_profiles, "No settings profile file found"),
         (_no_active_directory_profile, "does not exist or is not a file."),
@@ -352,3 +361,55 @@ def test_diff_uses_highlighting_on_terminal(
     assert result.stdout == ""
     assert len(printed) == 1
     assert printed[0].startswith("--- settings__a.xml\n+++ settings__b.xml\n")
+
+
+def _copy_home(tmp_path: Path) -> None:
+    for name in ("a", "b"):
+        (tmp_path / f"settings__{name}.xml").write_text(f"<{name}/>")
+
+
+def test_current_reports_copied_profile(tmp_path: Path) -> None:
+    _copy_home(tmp_path)
+    (tmp_path / "settings.xml").write_bytes(b"<b/>")
+    assert _invoke(tmp_path).stdout == "b\n"
+    data = json.loads(_invoke(tmp_path, "--json").stdout)
+    assert data == {"profile": "b", "path": str(tmp_path / "settings__b.xml")}
+
+
+def test_current_reports_first_identical_profile_by_name(tmp_path: Path) -> None:
+    for name in ("b", "a"):
+        (tmp_path / f"settings__{name}.xml").write_text("<same/>")
+    (tmp_path / "settings.xml").write_bytes(b"<same/>")
+    assert _invoke(tmp_path).stdout == "a\n"
+
+
+def test_switch_copy_option_and_environment_variable(tmp_path: Path) -> None:
+    _copy_home(tmp_path)
+    runner = CliRunner()
+    result = runner.invoke(
+        app, ["switch", "--copy", "a"], env={"M2_HOME": str(tmp_path)}
+    )
+    assert result.exit_code == 0
+    assert "Profile changed from <empty> to a." in result.output
+    settings = tmp_path / "settings.xml"
+    assert not settings.is_symlink()
+    assert settings.read_bytes() == b"<a/>"
+
+    result = runner.invoke(
+        app, ["switch"], env={"M2_HOME": str(tmp_path), "MSPS_COPY": "1"}
+    )
+    assert result.exit_code == 0
+    assert not settings.is_symlink()
+    assert settings.read_bytes() == b"<b/>"
+
+
+@pytest.mark.parametrize("copy", [True, False])
+def test_switch_refuses_edited_copy(tmp_path: Path, copy: bool) -> None:
+    _copy_home(tmp_path)
+    settings = tmp_path / "settings.xml"
+    settings.write_bytes(b"<a/>edited")
+    args = ["switch", "b", *(["--copy"] if copy else [])]
+    result = CliRunner().invoke(app, args, env={"M2_HOME": str(tmp_path)})
+    assert result.exit_code == 1
+    assert settings.read_bytes() == b"<a/>edited"
+    assert not settings.is_symlink()
