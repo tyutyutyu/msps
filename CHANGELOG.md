@@ -13,6 +13,7 @@ Releases up to and including 1.0.4 are documented at https://github.com/tyutyuty
 
 - Shell completion is documented in the README (`msps --install-completion` and `msps --show-completion`), and `msps switch` completes profile names.
 - `msps current` prints the active profile name for scripts and shell prompts, and `msps current --json` prints the name and the profile file path as JSON. Both exit with code 1 and report the reason on stderr when there is no active profile.
+- `msps show [profile]` prints the content of a profile's settings file (the active profile without an argument): XML-highlighted in a terminal, byte-identical when redirected or piped. The file is shown unmasked.
 
 ### Changed
 

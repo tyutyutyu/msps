@@ -68,10 +68,11 @@ msps <command> [profile]
 - `switch` - Switch to the next available profile or the specified profile.
 - `list` - List available profiles.
 - `current` - Print the active profile in a machine-readable form (`--json` for JSON).
+- `show` - Print the content of a profile's settings file (the active profile when none is given).
 
 ### Profile
 
-- The name of the profile to switch to.
+- The name of the profile to switch to, or to show.
 
 ## :keyboard: Shell completion
 
@@ -89,7 +90,7 @@ To print the completion script instead of installing it, for example to review i
 msps --show-completion
 ```
 
-For `msps switch`, the Tab key also completes the profile names found in the Maven home directory:
+For `msps switch` and `msps show`, the Tab key also completes the profile names found in the Maven home directory:
 
 ```plain
 $ msps switch w<Tab>
@@ -201,3 +202,22 @@ When there is no active profile (`settings.xml` is missing, is not a symbolic li
 ```bash
 PS1='[$(msps current 2>/dev/null)] \$ '
 ```
+
+### Show a profile's settings file
+
+`msps show` prints the content of a profile's settings file, so you do not have to open it in the Maven home by hand. Without an argument it shows the active profile.
+
+```bash
+msps show work
+```
+
+In a terminal the XML is syntax-highlighted. When the output is redirected or piped, the file's bytes are written unchanged, so this produces an identical copy:
+
+```bash
+msps show work > copy.xml
+```
+
+An unknown profile name prints the `Missing profile` panel and exits with code 1. Without an argument and without an active profile, a one-line message is written to stderr and the exit code is 1.
+
+> [!WARNING]
+> The file is shown exactly as it is, unmasked, like `cat` would. Settings files often contain repository passwords, so be careful when sharing the output.

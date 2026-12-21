@@ -69,6 +69,11 @@ class Msps:
             )
         return ActiveProfile(name, os.path.abspath(profile_file))
 
+    def profile_path(self, profile: str) -> Path:
+        """Return the settings file of ``profile``; raise if the name is unknown."""
+        self._validate_profile(profile)
+        return Path(self._profiles[profile])
+
     def switch_to(self, profile: str | None) -> None:
         if profile:
             self._validate_profile(profile)

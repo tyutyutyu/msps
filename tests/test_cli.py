@@ -21,6 +21,7 @@ def test_cli_help() -> None:
     assert "switch" in result.output
     assert "list" in result.output
     assert "current" in result.output
+    assert "show" in result.output
 
 
 def test_switch_help() -> None:
@@ -161,3 +162,77 @@ def test_complete_profile_missing_maven_home(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
+
+
+_CONTENT = "<settings>\n  <!-- Grüße, 日本語 -->\n</settings>".encode()
+
+
+def _show(tmp_path: Path, *args: str) -> Result:
+    return CliRunner().invoke(app, ["show", *args], env={"M2_HOME": str(tmp_path)})
+
+
+def test_show_profile_writes_unchanged_bytes(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    (tmp_path / "settings__work.xml").write_bytes(_CONTENT)
+    result = _show(tmp_path, "work")
+    assert result.exit_code == 0
+    assert result.stdout_bytes == _CONTENT
+    assert result.stderr == ""
+
+
+def test_show_without_argument_shows_active_profile(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    (tmp_path / "settings__work.xml").write_bytes(_CONTENT)
+    (tmp_path / "settings.xml").symlink_to(tmp_path / "settings__work.xml")
+    result = _show(tmp_path)
+    assert result.exit_code == 0
+    assert result.stdout_bytes == _CONTENT
+
+
+def test_show_without_active_profile(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    result = _show(tmp_path)
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "settings.xml does not exist." in result.stderr
+    assert len(result.stderr.splitlines()) == 1
+
+
+def test_show_without_argument_in_empty_home(tmp_path: Path) -> None:
+    result = _show(tmp_path)
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "No settings profile file found" in result.stderr
+    assert len(result.stderr.splitlines()) == 1
+
+
+def test_show_unknown_profile(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    result = _show(tmp_path, "nope")
+    assert result.exit_code == 1
+    assert "Missing profile" in result.output
+
+
+def test_show_unreadable_profile(tmp_path: Path) -> None:
+    _make_home(tmp_path)
+    (tmp_path / "settings__work.xml").unlink()
+    (tmp_path / "settings__work.xml").mkdir()
+    result = _show(tmp_path, "work")
+    assert result.exit_code == 1
+    assert "Could not read" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_show_uses_highlighting_on_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _make_home(tmp_path)
+    monkeypatch.setenv("M2_HOME", str(tmp_path))
+    printed: list[Path] = []
+    monkeypatch.setattr("msps.cli._stdout_is_terminal", lambda: True)
+    monkeypatch.setattr(
+        "msps.cli.Printer.print_file", lambda _self, path: printed.append(path)
+    )
+    result = CliRunner().invoke(app, ["show", "work"])
+    assert result.exit_code == 0
+    assert printed == [tmp_path / "settings__work.xml"]
