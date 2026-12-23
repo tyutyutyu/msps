@@ -265,3 +265,7 @@ Unlike the POSIX `diff` tool, `msps diff` exits with code 0 whenever the compari
 
 > [!WARNING]
 > The diff shows the lines exactly as they are in the files, unmasked. Settings files often contain repository passwords, so be careful when sharing the output.
+
+## :lock: Security
+
+To report a vulnerability privately, follow the security policy in [SECURITY.md](SECURITY.md). Do not open a public issue for it.
