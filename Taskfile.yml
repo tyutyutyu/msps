@@ -37,7 +37,13 @@ tasks:
     cmds:
       - task: dev:format
 
+  # Called by `dev:verify` directly after the deptry dependency audit.
+  deps:vulnerabilities:
+    desc: Audit locked dependencies for known vulnerabilities
+    cmds:
+      - uv audit --locked --preview-features audit-command
+
   verify:
-    desc: Run every check (tests, ty, ruff, deptry, build, package checks)
+    desc: Run every check (tests, ty, ruff, deptry, uv audit, build, package checks)
     cmds:
       - task: dev:verify

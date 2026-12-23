@@ -14,6 +14,26 @@ version bumps, lands through a pull request from a short-lived branch
 > `.scripts/start-release.sh <version>` automates the steps below. When started
 > on `main`, it creates a `release/<version>` branch for the version bump.
 
+## Dependency vulnerabilities
+
+`task verify` (and `task dev:verify`) runs `task deps:vulnerabilities` after the
+`deptry` audit. It runs `uv audit` on every locked dependency, including all
+extras, and fails when one of them has a known vulnerability. A newly published
+advisory can therefore fail a pull request that did not touch any dependency.
+Renovate's lock file maintenance refreshes `uv.lock` regularly to keep this
+window small.
+
+To resolve a failure:
+
+- Transitive dependency: run `uv lock --upgrade-package <name>` and commit
+  `uv.lock`.
+- Direct dependency: raise its version in `pyproject.toml` to a fixed release,
+  run `uv lock`, and commit both files.
+- No fixed release yet: add `--ignore-until-fixed <ID>` to the command of
+  `deps:vulnerabilities` in `Taskfile.yml`. The ignore ends as soon as a fix is
+  available. Put a YAML comment on the line above the command with the advisory
+  identifier, the reason and the date.
+
 ## Changelog
 
 `CHANGELOG.md` (Keep a Changelog format) is the single source of release notes.

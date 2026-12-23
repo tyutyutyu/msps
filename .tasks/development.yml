@@ -61,6 +61,7 @@ tasks:
       - task: type-check
       - task: lint
       - task: deps-audit
+      - task: :deps:vulnerabilities
       - task: build
       - task: package-check
       - task: package-smoke

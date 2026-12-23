@@ -3,6 +3,10 @@
   "extends": [
     "local>tyutyutyu/github-manager//renovate/default"
   ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": true
+  },
   "packageRules": [
     {
       "matchUpdateTypes": [
