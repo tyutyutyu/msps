@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "msps"
-version = "1.0.4"
+version = "1.1.0"
 description = "Maven Settings Profile Switcher"
 authors = [{ name = "István Földházi", email = "istvan.foldhazi@gmail.com" }]
 license = "MIT"
