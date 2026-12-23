@@ -9,6 +9,8 @@ Releases up to and including 1.0.4 are documented at https://github.com/tyutyuty
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
 ### Added
 
 - A security policy (`SECURITY.md`) describes how to report a vulnerability privately through GitHub.
