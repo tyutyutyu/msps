@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -36,8 +37,9 @@ def test_switch_help() -> None:
 
 def test_switch_help_shows_copy_option() -> None:
     result = CliRunner().invoke(app, ["switch", "--help"])
-    assert "--copy" in result.output
-    assert "MSPS_COPY" in result.output
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert "--copy" in output
+    assert "MSPS_COPY" in output
 
 
 def test_list_help() -> None:
