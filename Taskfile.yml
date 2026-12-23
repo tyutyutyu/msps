@@ -43,7 +43,27 @@ tasks:
     cmds:
       - uv audit --locked --preview-features audit-command
 
+  # Called by `dev:verify` directly after the build. The file is written outside
+  # `dist/`, because the production workflow uploads all of `dist/` to PyPI.
+  sbom:
+    desc: Generate a CycloneDX SBOM of the runtime dependencies
+    cmds:
+      - mkdir -p sbom
+      - uv export --format cyclonedx1.5 --locked --output-file sbom/msps.cdx.json
+      - |
+        uv run python -c "
+        import json
+        with open('sbom/msps.cdx.json', encoding='utf-8') as file:
+            sbom = json.load(file)
+        names = {component['name'] for component in sbom['components']}
+        assert sbom['bomFormat'] == 'CycloneDX', 'bomFormat is not CycloneDX'
+        assert sbom['metadata']['component']['name'] == 'msps', 'root component is not msps'
+        assert {'rich', 'typer'} <= names, 'rich or typer is missing'
+        assert 'pytest' not in names, 'pytest is a development dependency'
+        print('ok: SBOM content')
+        "
+
   verify:
-    desc: Run every check (tests, ty, ruff, deptry, uv audit, build, package checks)
+    desc: Run every check (tests, ty, ruff, deptry, uv audit, build, SBOM, package checks)
     cmds:
       - task: dev:verify

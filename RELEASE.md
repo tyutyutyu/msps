@@ -93,9 +93,13 @@ candidates do not touch `CHANGELOG.md`.
 4. The `v1.0.3` tag triggers the **Publish to PyPI** workflow, which:
    - Extracts the `1.0.3` section of `CHANGELOG.md` to `release-notes.md`
      (a missing or empty section stops the release before anything is published)
+   - Generates a CycloneDX SBOM of the runtime dependencies,
+     `sbom/msps-1.0.3.cdx.json` (a failure stops the release before anything is
+     published)
    - Publishes to PyPI via Trusted Publishing
-   - Signs artifacts with Sigstore
-   - Creates a GitHub Release with the changelog section as its notes
+   - Signs the wheel, the source distribution and the SBOM with Sigstore
+   - Creates a GitHub Release with the changelog section as its notes, and
+     attaches the signed files, including the SBOM, with their Sigstore bundles
 
 ## Tag Format
 
