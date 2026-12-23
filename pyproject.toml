@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
 
 [project]
 name = "msps"
 version = "1.0.4"
 description = "Maven Settings Profile Switcher"
 authors = [{ name = "István Földházi", email = "istvan.foldhazi@gmail.com" }]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = ["rich==15.0.0", "typer==0.29.5"]
@@ -29,10 +30,6 @@ dev = [
 
 [project.scripts]
 msps = "msps.__main__:main"
-
-[tool.setuptools.packages.find]
-where = ["src"]
-include = ["msps*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
