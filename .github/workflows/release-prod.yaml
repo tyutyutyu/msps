@@ -47,6 +47,9 @@ jobs:
       - name: Build
         run: uv build
 
+      - name: Generate SBOM
+        run: mkdir -p sbom && uv export --format cyclonedx1.5 --locked --output-file "sbom/msps-${GITHUB_REF_NAME#v}.cdx.json"
+
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
@@ -56,6 +59,7 @@ jobs:
           inputs: >-
             ./dist/*.tar.gz
             ./dist/*.whl
+            ./sbom/*.cdx.json
 
       - name: Create GitHub Release
         env:
@@ -65,6 +69,7 @@ jobs:
           gh release create \
             "${GITHUB_REF_NAME}" \
             dist/** \
+            sbom/** \
             --repo '${{ github.repository }}' \
             --notes-file release-notes.md \
             --title "${VERSION}"

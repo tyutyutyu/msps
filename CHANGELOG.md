@@ -13,6 +13,7 @@ Releases up to and including 1.0.4 are documented at https://github.com/tyutyuty
 
 - `msps switch --copy` (or `MSPS_COPY=1`) activates a profile by copying its file to `settings.xml` instead of linking it, for systems without symbolic link support. A regular `settings.xml` that is byte-identical to a profile file counts as that profile (the first by name when several match) and is replaced by `msps switch` in both modes; one that matches no profile is still never overwritten.
 - Shell completion is documented in the README (`msps --install-completion` and `msps --show-completion`), and `msps switch` completes profile names.
+- Every GitHub Release includes a Sigstore-signed CycloneDX 1.5 SBOM (`msps-<version>.cdx.json`) that lists the locked runtime dependency versions.
 - `msps current` prints the active profile name for scripts and shell prompts, and `msps current --json` prints the name and the profile file path as JSON. Both exit with code 1 and report the reason on stderr when there is no active profile.
 - `msps show [profile]` prints the content of a profile's settings file (the active profile without an argument): XML-highlighted in a terminal, byte-identical when redirected or piped. The file is shown unmasked.
 - `msps diff <profile_a> <profile_b>` prints the unified diff of two profiles' settings files: highlighted in a terminal, plain text when redirected or piped. It exits with code 0 whenever the comparison ran, and reports identical profiles on stderr. The lines are shown unmasked.

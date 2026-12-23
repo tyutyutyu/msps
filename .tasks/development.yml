@@ -63,5 +63,6 @@ tasks:
       - task: deps-audit
       - task: :deps:vulnerabilities
       - task: build
+      - task: :sbom
       - task: package-check
       - task: package-smoke
