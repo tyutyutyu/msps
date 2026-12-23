@@ -11,6 +11,7 @@ Releases up to and including 1.0.4 are documented at https://github.com/tyutyuty
 
 ### Added
 
+- A security policy (`SECURITY.md`) describes how to report a vulnerability privately through GitHub.
 - `msps switch --copy` (or `MSPS_COPY=1`) activates a profile by copying its file to `settings.xml` instead of linking it, for systems without symbolic link support. A regular `settings.xml` that is byte-identical to a profile file counts as that profile (the first by name when several match) and is replaced by `msps switch` in both modes; one that matches no profile is still never overwritten.
 - Shell completion is documented in the README (`msps --install-completion` and `msps --show-completion`), and `msps switch` completes profile names.
 - Every GitHub Release includes a Sigstore-signed CycloneDX 1.5 SBOM (`msps-<version>.cdx.json`) that lists the locked runtime dependency versions.
