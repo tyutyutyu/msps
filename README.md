@@ -26,7 +26,7 @@ switching between them frequently.
 - Python 3.14 or later
 
 > [!NOTE]
-> Developed and tested on Linux (Ubuntu); may also work on macOS.
+> Only Linux is covered by automated tests. On systems without symbolic link support, use [copy mode](#copy-mode).
 
 ## :floppy_disk: Installation
 
@@ -50,7 +50,7 @@ settings__profile_name.xml
 
 ### First use
 
-If you already have a `settings.xml` in the Maven home directory, MSPS does not touch it, because it only manages `settings.xml` when it is a symbolic link. To adopt it, rename it to `settings__<name>.xml` and run `msps switch <name>`:
+If you already have a `settings.xml` in the Maven home directory, MSPS does not touch it, unless it is a symbolic link or a regular file with exactly the same content as one of the profile files. To adopt it, rename it to `settings__<name>.xml` and run `msps switch <name>`:
 
 ```plain
 mv ~/.m2/settings.xml ~/.m2/settings__default.xml
@@ -65,7 +65,7 @@ msps <command> [profile]
 
 ### Commands
 
-- `switch` - Switch to the next available profile or the specified profile.
+- `switch` - Switch to the next available profile or the specified profile (`--copy` copies the file instead of linking it).
 - `list` - List available profiles.
 - `current` - Print the active profile in a machine-readable form (`--json` for JSON).
 - `show` - Print the content of a profile's settings file (the active profile when none is given).
@@ -74,6 +74,30 @@ msps <command> [profile]
 ### Profile
 
 - The name of the profile to switch to, to show, or (two names) to compare with `diff`.
+
+## :package: Copy mode
+
+By default, MSPS activates a profile by making `settings.xml` a symbolic link to the profile file. That does not work everywhere: on Windows, creating symbolic links needs administrator rights or Developer Mode, and some Docker bind mounts and tools cannot follow a link that points outside the mounted directory. In such environments, use copy mode: MSPS writes `settings.xml` as a regular file with the same bytes as the profile file. The write is atomic, so a failed switch keeps the previous `settings.xml`.
+
+```bash
+msps switch --copy work
+```
+
+Set the environment variable `MSPS_COPY=1` to enable copy mode without the option:
+
+```bash
+export MSPS_COPY=1
+msps switch work
+```
+
+With a copy there is no link target, so the active profile is the profile whose file has exactly the same content as `settings.xml` (the first by name when several match). `msps current` and the rotation of `msps switch` use the same rule.
+
+MSPS never overwrites a `settings.xml` that you edited by hand, in either mode. A regular `settings.xml` is replaced only when it is a copy that is byte-identical to a profile file. Otherwise `msps switch` exits with code 1 and leaves the file unchanged. To keep your edits, save the file as a profile and switch to it:
+
+```plain
+mv ~/.m2/settings.xml ~/.m2/settings__edited.xml
+msps switch --copy edited
+```
 
 ## :keyboard: Shell completion
 
@@ -196,7 +220,7 @@ msps current --json
 {"profile": "work", "path": "/home/testuser/.m2/settings__work.xml"}
 ```
 
-When there is no active profile (`settings.xml` is missing, is not a symbolic link, points to a file that is not a discovered profile, or no profile file exists), nothing is written to stdout in plain mode, `--json` prints `{"profile": null, "path": null}`, a one-line reason is written to stderr, and the exit code is 1.
+When there is no active profile (`settings.xml` is missing, is a regular file that matches no profile file, points to a file that is not a discovered profile, or no profile file exists), nothing is written to stdout in plain mode, `--json` prints `{"profile": null, "path": null}`, a one-line reason is written to stderr, and the exit code is 1.
 
 ### Show the active profile in the shell prompt
 

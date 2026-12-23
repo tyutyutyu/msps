@@ -52,9 +52,21 @@ def switch(
     profile: Annotated[
         str | None, typer.Argument(autocompletion=complete_profile)
     ] = None,
+    copy: Annotated[
+        bool,
+        typer.Option(
+            "--copy",
+            envvar="MSPS_COPY",
+            help=(
+                "Copy the profile file to settings.xml instead of linking it. "
+                "Can also be enabled with the MSPS_COPY environment variable."
+            ),
+        ),
+    ] = False,
 ) -> None:
+    """Switch to the next profile or the specified profile."""
     with _report_errors():
-        Msps().switch_to(profile)
+        Msps().switch_to(profile, copy)
 
 
 @app.command()

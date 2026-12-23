@@ -95,15 +95,15 @@ class Msps:
         self._validate_profile(profile)
         return Path(self._profiles[profile])
 
-    def switch_to(self, profile: str | None) -> None:
+    def switch_to(self, profile: str | None, copy: bool = False) -> None:
         if profile:
             self._validate_profile(profile)
-            self._switch_to(profile)
+            self._switch_to(profile, copy)
         else:
-            self.switch_next()
+            self.switch_next(copy)
 
-    def switch_next(self) -> None:
-        self._switch_to(self._get_next_profile())
+    def switch_next(self, copy: bool = False) -> None:
+        self._switch_to(self._get_next_profile(), copy)
 
     def list(self) -> None:
         self._printer.print_profiles(self._profiles)
@@ -116,7 +116,7 @@ class Msps:
         if not os.path.lexists(settings):
             return None, f"{settings} does not exist."
         if not settings.is_symlink():
-            return None, f"{settings} is not a symbolic link."
+            return self._detect_profile_by_content(settings)
         try:
             target = settings.readlink()
         except OSError as error:
@@ -127,6 +127,32 @@ class Msps:
             if os.path.normpath(path) == target_path:
                 return name, ""
         return None, f"{settings} points to {target_path}, which is not a profile file."
+
+    def _detect_profile_by_content(self, settings: Path) -> tuple[str | None, str]:
+        """Find the first profile (by name) whose file is byte-identical to settings."""
+        reason = f"{settings} is not a symbolic link and matches no profile file."
+        if not settings.is_file():
+            return None, reason
+        try:
+            settings_stat = settings.stat()
+            content = settings.read_bytes()
+        except OSError as error:
+            return None, f"{settings} cannot be compared with the profiles: {error}"
+        for name, path in self._profiles.items():
+            profile_file = Path(path)
+            try:
+                if not profile_file.is_file():
+                    continue
+                profile_stat = profile_file.stat()
+                if profile_stat.st_size != settings_stat.st_size:
+                    continue
+                if os.path.samestat(profile_stat, settings_stat):
+                    continue
+                if profile_file.read_bytes() == content:
+                    return name, ""
+            except OSError:
+                continue
+        return None, reason
 
     def _get_next_profile(self) -> str:
         if not self._current_profile:
@@ -140,9 +166,13 @@ class Msps:
         if profile not in self._profiles:
             raise MissingProfileError(str(self._maven.m2_home), profile, self._profiles)
 
-    def _switch_to(self, next_profile: str) -> None:
+    def _switch_to(self, next_profile: str, copy: bool = False) -> None:
         settings = self._maven.maven_settings
-        if os.path.lexists(settings) and not settings.is_symlink():
+        if (
+            os.path.lexists(settings)
+            and not settings.is_symlink()
+            and self._detect_current_profile()[0] is None
+        ):
             raise MspsError(
                 f"{settings} is not a symbolic link managed by msps.\n"
                 f"Rename it to settings__<name>.xml (for example "
@@ -157,8 +187,17 @@ class Msps:
         temporary = settings.with_name(f".msps-settings-{os.getpid()}.tmp")
         created = False
         try:
-            temporary.symlink_to(next_settings)
-            created = True
+            if copy:
+                data = next_settings.read_bytes()
+                descriptor = os.open(
+                    temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+                )
+                created = True
+                with os.fdopen(descriptor, "wb") as file:
+                    file.write(data)
+            else:
+                temporary.symlink_to(next_settings)
+                created = True
             os.replace(temporary, settings)
         except OSError as error:
             if created:

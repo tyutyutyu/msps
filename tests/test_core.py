@@ -15,6 +15,7 @@ from msps.core import (
     find_settings_profiles,
 )
 from msps.maven import Maven
+from msps.model import NoActiveProfile
 
 
 @pytest.fixture
@@ -424,3 +425,170 @@ def test_diff_profile_files_reports_unreadable_file(tmp_path: Path) -> None:
     path_a.write_text("<a/>\n")
     with pytest.raises(MspsError, match="Could not read"):
         diff_profile_files(path_a, tmp_path / "settings__missing.xml")
+
+
+def copy_profile(m2: Path, name: str) -> None:
+    (m2 / "settings.xml").write_bytes((m2 / f"settings__{name}.xml").read_bytes())
+
+
+def test_copy_switch_creates_regular_file_with_profile_bytes(
+    m2_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    Msps(maven=Maven()).switch_to("b", copy=True)
+    settings = m2_home / "settings.xml"
+    assert not settings.is_symlink()
+    assert settings.read_bytes() == (m2_home / "settings__b.xml").read_bytes()
+    assert "Profile changed from <empty> to b." in capsys.readouterr().out
+    assert sorted(p.name for p in m2_home.iterdir()) == [
+        "settings.xml",
+        "settings__a.xml",
+        "settings__b.xml",
+    ]
+
+
+def test_copy_rotation_wraps_around(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b", "c"])
+    copy_profile(m2_home, "a")
+    for expected in ["b", "c", "a"]:
+        Msps(maven=Maven()).switch_to(None, copy=True)
+        settings = m2_home / "settings.xml"
+        assert not settings.is_symlink()
+        assert settings.read_bytes() == f"<settings>{expected}</settings>".encode()
+
+
+def test_copy_is_the_active_profile(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    copy_profile(m2_home, "b")
+    active = Msps(maven=Maven()).active_profile
+    assert active is not None
+    assert active.name == "b"
+    assert active.path == str(m2_home / "settings__b.xml")
+
+
+def test_identical_profiles_report_the_first_by_name(m2_home: Path) -> None:
+    for name in ["b", "a"]:
+        (m2_home / f"settings__{name}.xml").write_text("same")
+    (m2_home / "settings.xml").write_text("same")
+    assert Msps(maven=Maven())._current_profile == "a"
+
+
+def test_same_size_different_content_is_not_active(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a"])
+    (m2_home / "settings.xml").write_text("<settings>x</settings>")
+    assert Msps(maven=Maven())._current_profile is None
+
+
+@pytest.mark.parametrize("copy", [True, False])
+def test_edited_copy_is_never_overwritten(m2_home: Path, copy: bool) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    copy_profile(m2_home, "a")
+    settings = m2_home / "settings.xml"
+    settings.write_bytes(settings.read_bytes() + b"\nedited")
+    before = settings.read_bytes()
+    with pytest.raises(MspsError, match="not a symbolic link"):
+        Msps(maven=Maven()).switch_to("b", copy=copy)
+    assert settings.read_bytes() == before
+    assert not settings.is_symlink()
+
+
+def test_unmodified_copy_is_replaced_by_link(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    copy_profile(m2_home, "a")
+    Msps(maven=Maven()).switch_to("b")
+    assert link_target(m2_home) == str(m2_home / "settings__b.xml")
+
+
+def test_link_is_replaced_by_copy(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"], current="a")
+    Msps(maven=Maven()).switch_to("b", copy=True)
+    settings = m2_home / "settings.xml"
+    assert not settings.is_symlink()
+    assert settings.read_bytes() == b"<settings>b</settings>"
+
+
+def test_failed_copy_keeps_previous_file_and_removes_temporary(
+    m2_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    copy_profile(m2_home, "a")
+    msps = Msps(maven=Maven())
+
+    def fail(src: object, dst: object) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(MspsError, match="replace failed"):
+        msps.switch_to("b", copy=True)
+    assert (m2_home / "settings.xml").read_bytes() == b"<settings>a</settings>"
+    assert sorted(p.name for p in m2_home.iterdir()) == [
+        "settings.xml",
+        "settings__a.xml",
+        "settings__b.xml",
+    ]
+
+
+def test_copy_is_private_even_with_a_permissive_umask(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a", "b"])
+    (m2_home / "settings__b.xml").chmod(0o600)
+    previous = os.umask(0o022)
+    try:
+        Msps(maven=Maven()).switch_to("b", copy=True)
+    finally:
+        os.umask(previous)
+    assert (m2_home / "settings.xml").stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.parametrize("copy", [True, False])
+def test_profile_linked_to_settings_does_not_match_itself(
+    m2_home: Path, copy: bool
+) -> None:
+    write_profiles(m2_home, ["b"])
+    settings = m2_home / "settings.xml"
+    settings.write_bytes(b"<settings>edited</settings>")
+    (m2_home / "settings__a.xml").symlink_to(settings)
+    with pytest.raises(MspsError, match="not a symbolic link"):
+        Msps(maven=Maven()).switch_to("b", copy=copy)
+    assert settings.read_bytes() == b"<settings>edited</settings>"
+
+
+def test_unreadable_candidate_does_not_hide_a_later_match(
+    m2_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ["a", "b"]:
+        (m2_home / f"settings__{name}.xml").write_text("same")
+    (m2_home / "settings.xml").write_text("same")
+    original = Path.read_bytes
+
+    def read_bytes(self: Path) -> bytes:
+        if self.name == "settings__a.xml":
+            raise PermissionError("unreadable")
+        return original(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    assert Msps(maven=Maven())._current_profile == "b"
+
+
+def test_settings_directory_is_not_replaced(m2_home: Path) -> None:
+    write_profiles(m2_home, ["a"])
+    (m2_home / "settings.xml").mkdir()
+    msps = Msps(maven=Maven())
+    assert msps._current_profile is None
+    with pytest.raises(MspsError, match="not a symbolic link"):
+        msps.switch_to("a", copy=True)
+    assert (m2_home / "settings.xml").is_dir()
+
+
+def test_unreadable_profile_during_comparison_means_no_active_profile(
+    m2_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_profiles(m2_home, ["a"])
+    copy_profile(m2_home, "a")
+
+    def deny(self: Path) -> bytes:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "read_bytes", deny)
+    result = Msps(maven=Maven()).check_active_profile()
+    assert isinstance(result, NoActiveProfile)
+    assert "Permission denied" in result.reason
