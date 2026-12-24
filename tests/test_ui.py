@@ -37,7 +37,7 @@ class TestPrinter(unittest.TestCase):
 
             console_output = get_mock_console_output(mock_console)
             print(console_output)
-            self.assertEqual(console_output, expected_output)
+            assert console_output == expected_output
 
     def test_print_error(self) -> None:
         expected_output = (
@@ -55,7 +55,7 @@ class TestPrinter(unittest.TestCase):
             mock_console.assert_called_once_with()
 
             console_output = get_mock_console_output(mock_console)
-            self.assertEqual(console_output, expected_output)
+            assert console_output == expected_output
 
     def test_print_result_l2(self) -> None:
         m2_home = "/custom/path"
@@ -80,7 +80,7 @@ class TestPrinter(unittest.TestCase):
             mock_console.assert_called_once_with()
 
             console_output = get_mock_console_output(mock_console)
-            self.assertEqual(console_output, expected_output)
+            assert console_output == expected_output
 
     def test_print_missing_profile(self) -> None:
         m2_home = "/custom/path"
@@ -105,7 +105,7 @@ class TestPrinter(unittest.TestCase):
 
             console_output = get_mock_console_output(mock_console)
             print(console_output)
-            self.assertEqual(console_output, expected_output)
+            assert console_output == expected_output
 
     def test_print_profiles(self) -> None:
         settings_profiles = {"profile1": "settings1.xml", "profile2": "settings2.xml"}
@@ -124,7 +124,7 @@ class TestPrinter(unittest.TestCase):
 
             console_output = get_mock_console_output(mock_console)
             print(console_output)
-            self.assertEqual(console_output, expected_output)
+            assert console_output == expected_output
 
     def test_print_file_highlights_xml_without_panel(self) -> None:
         text = "<settings>\n  <mirrors/> <!-- Grüße -->\n</settings>"
@@ -134,10 +134,10 @@ class TestPrinter(unittest.TestCase):
             output = io.StringIO()
             self.printer.print_file(path, Console(file=output, force_terminal=True))
         rendered = output.getvalue()
-        self.assertIn("\x1b[", rendered)
-        self.assertIn("Grüße", rendered)
-        self.assertNotIn("╭", rendered)
-        self.assertNotIn(TITLE, rendered)
+        assert "\x1b[" in rendered
+        assert "Grüße" in rendered
+        assert "╭" not in rendered
+        assert TITLE not in rendered
 
     def test_print_file_wraps_long_lines(self) -> None:
         text = "<a>" + "x" * 30 + "MARK</a>"
@@ -148,7 +148,7 @@ class TestPrinter(unittest.TestCase):
             console = Console(file=output, force_terminal=True, width=20)
             self.printer.print_file(path, console)
         plain = re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())
-        self.assertIn(text, "".join(plain.split()))
+        assert text in "".join(plain.split())
 
     def test_print_file_replaces_invalid_utf8(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -156,14 +156,14 @@ class TestPrinter(unittest.TestCase):
             path.write_bytes(b"<a>\xff</a>")
             output = io.StringIO()
             self.printer.print_file(path, Console(file=output, force_terminal=True))
-        self.assertIn("\ufffd", output.getvalue())
+        assert "\ufffd" in output.getvalue()
 
     def test_print_diff_highlights_without_panel(self) -> None:
         diff = "--- settings__a.xml\n+++ settings__b.xml\n@@ -1 +1 @@\n-<a/>\n+<b/>\n"
         output = io.StringIO()
         self.printer.print_diff(diff, Console(file=output, force_terminal=True))
         rendered = output.getvalue()
-        self.assertIn("\x1b[", rendered)
-        self.assertIn("settings__b.xml", rendered)
-        self.assertNotIn("╭", rendered)
-        self.assertNotIn(TITLE, rendered)
+        assert "\x1b[" in rendered
+        assert "settings__b.xml" in rendered
+        assert "╭" not in rendered
+        assert TITLE not in rendered
