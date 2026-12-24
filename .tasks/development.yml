@@ -11,8 +11,7 @@ tasks:
 
   test:
     cmds:
-      - uv run coverage run --branch --module pytest
-      - uv run coverage xml
+      - uv run pytest
 
   type-check:
     cmds:

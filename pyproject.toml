@@ -16,14 +16,12 @@ dependencies = ["rich==15.0.0", "typer==0.29.5"]
 [project.optional-dependencies]
 test = [
   "pytest==9.2.0",
-  "coverage==7.18.0",
   "pytest-cov==7.1.0",
 ]
 typing = ["ty==1.5.0"]
 lint = ["ruff==0.17.8"]
 dev = [
   "pytest-sugar==1.1.1",
-  "pytest-cov==7.1.0",
   "deptry==0.25.1",
   "twine==7.0.0",
 ]
@@ -31,11 +29,34 @@ dev = [
 [project.scripts]
 msps = "msps.__main__:main"
 
-[tool.pytest.ini_options]
+[tool.pytest]
+minversion = "9.0"
+strict = true
+addopts = ["-ra", "--cov", "--cov-report=term-missing"]
 pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source_pkgs = ["msps"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "B", "UP", "PL", "RUF"]
+select = ["E", "W", "F", "I", "B", "UP", "PL", "RUF", "SIM", "C4", "PT", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+# Runs the repository's own scripts with fixed arguments.
+"tests/test_changelog_scripts.py" = ["S603", "S607"]
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ty.terminal]
+error-on-warning = true
 
 [tool.deptry]
 optional_dependencies_dev_groups = ["test", "dev", "typing", "lint"]
