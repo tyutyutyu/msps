@@ -9,7 +9,9 @@ on:
 permissions: read-all
 
 jobs:
-  verify:
+  test:
+    # Name required by the branch protection of main.
+    name: verify (${{ matrix.python_version }})
     strategy:
       fail-fast: false
       matrix:
@@ -39,3 +41,16 @@ jobs:
         env:
           UV_PYTHON: ${{ matrix.python_version }}
         run: task dev:verify
+
+  # Single required check for the main ruleset: a matrix job reports one check per value.
+  verify:
+    name: verify
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the matrix result
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: test "$RESULT" = success
